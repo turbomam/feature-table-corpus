@@ -221,6 +221,12 @@ query-neighbors seqid position db=duckdb_path *options:
     query_database="$3"; query_seqid="$1"; query_position="$2"; shift 3; \
         uv run --with duckdb python3 scripts/query_duckdb.py "$query_database" neighbors "$query_seqid" "$query_position" "$@"
 
+[doc("List pairs of features of one type on a contig whose spans overlap (default type CDS).")]
+[group("Queries")]
+query-overlapping seqid db=duckdb_path *options:
+    query_database="$2"; query_seqid="$1"; shift 2; \
+        uv run --with duckdb python3 scripts/query_duckdb.py "$query_database" overlapping "$query_seqid" "$@"
+
 # ---- Source documents -------------------------------------------------------
 
 # Additional options go to the existing parser: --profile, --source-uri, --strict.
