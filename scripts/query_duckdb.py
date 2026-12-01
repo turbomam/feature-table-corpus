@@ -108,6 +108,43 @@ def neighbors(con, sequence_id, position, count=2, feature_type="gene"):
     return [dict(zip(names, row)) for row in rows]
 
 
+def overlapping_pairs(con, sequence_id, feature_type="CDS"):
+    """Pairs of features of one type on one contig whose 1-based inclusive spans overlap.
+
+    The model keeps overlapping genes as ordinary features, so one self-join finds them, for
+    example the overlapping CDSs of phage MS2 (NC_001417.2). Each pair is listed once, ordered
+    by where the overlap starts. Uses each feature's start and end, so a spliced feature's
+    introns count as occupied. Refused rather than answered wrongly, as in neighbors: a circular
+    contig (a feature may wrap the origin), a protein-coordinate reference, and features of the
+    requested type with uncertain endpoints."""
+    if con.execute("SELECT count(*) FROM contig WHERE contig_id = ? AND topology = 'circular'",
+                   [sequence_id]).fetchone()[0]:
+        raise ValueError("circular contig: features that wrap the origin are not handled")
+    if con.execute("SELECT count(*) FROM sequence_feature WHERE seqid = ? AND coordinate_system = 'protein'",
+                   [sequence_id]).fetchone()[0]:
+        raise ValueError("reference is a protein-coordinate sequence; overlapping needs a contig")
+    if con.execute('''
+        SELECT count(*) FROM sequence_feature f, json_each(f.location, '$.parts') p
+        WHERE f.seqid = ? AND f.type = ? AND f.coordinate_system = 'contig' AND
+          ((p.value->>'start_status') != 'exact' OR (p.value->>'end_status') != 'exact')
+    ''', [sequence_id, feature_type]).fetchone()[0]:
+        raise ValueError("features of this type have uncertain endpoints, so their overlaps are unknown")
+    rows = con.execute("""
+        WITH f AS (
+            SELECT feature_id, start, "end", strand
+            FROM sequence_feature
+            WHERE seqid = ? AND type = ? AND coordinate_system = 'contig')
+        SELECT a.feature_id, b.feature_id,
+               greatest(a.start, b.start) AS overlap_start, least(a."end", b."end") AS overlap_end,
+               least(a."end", b."end") - greatest(a.start, b.start) + 1 AS overlap_bases,
+               a.strand, b.strand
+        FROM f a JOIN f b ON a.feature_id < b.feature_id AND a.start <= b."end" AND b.start <= a."end"
+        ORDER BY overlap_start, a.feature_id, b.feature_id
+    """, [sequence_id, feature_type]).fetchall()
+    names = ("feature_a", "feature_b", "overlap_start", "overlap_end", "overlap_bases", "strand_a", "strand_b")
+    return [dict(zip(names, row)) for row in rows]
+
+
 def by_attribute(con, key, value):
     return con.execute("""
         SELECT DISTINCT f.feature_id
@@ -133,6 +170,9 @@ def main():
     near.add_argument("position", type=int, help="1-based contig position")
     near.add_argument("--count", type=int, default=2, help="features to list on each side (default 2)")
     near.add_argument("--type", dest="feature_type", default="gene", help="feature type (default gene)")
+    pairs = commands.add_parser("overlapping")
+    pairs.add_argument("sequence_id", help="Contig ID")
+    pairs.add_argument("--type", dest="feature_type", default="CDS", help="feature type (default CDS)")
     attribute = commands.add_parser("attribute")
     attribute.add_argument("key")
     attribute.add_argument("value")
@@ -145,6 +185,8 @@ def main():
             rows = interval_overlap(con, args.sequence_id, args.start, args.end, args.coordinate_system)
         elif args.command == "neighbors":
             rows = neighbors(con, args.sequence_id, args.position, args.count, args.feature_type)
+        elif args.command == "overlapping":
+            rows = overlapping_pairs(con, args.sequence_id, args.feature_type)
         else:
             rows = by_attribute(con, args.key, args.value)
         print(json.dumps(rows, indent=2))
