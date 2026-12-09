@@ -22,7 +22,7 @@ Every link on this page returned HTTP 200 on 2026-11-20, except where a note say
    Two established GFF3 validators: `gt gff3validator` in GenomeTools and `gff3_QC` in GFF3toolkit.
 8. Current schema work elsewhere:
    - <https://github.com/doe-bridge/bridge-central-schema/pull/5> adds the BER feature model to the BRIDGE central schema as an imported module (open on 2026-11-20).
-   - <https://github.com/kbase/cdm-data-loaders/blob/develop/src/cdm_data_loaders/schemas/gff/gff.schema.json> is the GFF JSON Schema in KBase's data loaders. Its `required` list misspells `seqid` as `sequid` (<https://github.com/kbase/cdm-data-loaders/issues/385>).
+   - <https://github.com/kbase/cdm-data-loaders/blob/develop/src/cdm_data_loaders/schemas/gff/gff.schema.json> is the GFF JSON Schema in KBase's data loaders. Since <https://github.com/kbase/cdm-data-loaders/pull/393> (merged 2026-12-03), its `strand` choices are `+`, `-`, `.` and `?`, and its `phase` choices are `0`, `1`, `2` and `.`.
 
 ## Useful context
 
